@@ -5,6 +5,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.kakarote.ai_crm.common.BasePage;
@@ -83,12 +84,12 @@ public class ManageUserServiceImpl extends ServiceImpl<ManageUserMapper, Manager
     }
 
     @Override
-    public List<ManagerUser> findUsersByUsernames(java.util.Collection<String> usernames) {
+    public List<ManagerUser> findUsersByUsernames(Collection<String> usernames) {
         if (usernames == null || usernames.isEmpty()) {
             return Collections.emptyList();
         }
         return baseMapper.selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ManagerUser>()
+                new LambdaQueryWrapper<ManagerUser>()
                         .in(ManagerUser::getUsername, usernames));
     }
 

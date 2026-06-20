@@ -11,6 +11,7 @@ import com.kakarote.ai_crm.ai.tools.support.AiToolPermission;
 import com.kakarote.ai_crm.common.enums.EmployeeStatusEnum;
 import com.kakarote.ai_crm.entity.BO.UserAddBO;
 import com.kakarote.ai_crm.entity.PO.ManagerDept;
+import com.kakarote.ai_crm.entity.PO.ManagerUser;
 import com.kakarote.ai_crm.service.IManagerDeptService;
 import com.kakarote.ai_crm.service.ManageUserService;
 import lombok.extern.slf4j.Slf4j;
@@ -64,80 +65,85 @@ public class EmployeeTools {
             return "没有识别到有效的员工名单。请确认上传的文件中包含员工信息，或用文字补充。";
         }
 
-        JSONArray array;
         try {
-            array = JSONUtil.parseArray(employeesJson);
+            JSONArray array;
+            try {
+                array = JSONUtil.parseArray(employeesJson);
+            } catch (Exception e) {
+                return "员工名单解析失败：" + e.getMessage();
+            }
+            if (array.isEmpty()) {
+                return "没有识别到任何员工记录。";
+            }
+
+            // 部门名称 → ID 映射（一次性加载全部部门，与 ManageUserServiceImpl 一致）
+            Map<String, Long> deptNameToId = deptService.list().stream()
+                    .filter(d -> StrUtil.isNotBlank(d.getDeptName()))
+                    .collect(Collectors.toMap(ManagerDept::getDeptName, ManagerDept::getDeptId, (a, b) -> a));
+
+            List<EmployeeImportRow> rows = new ArrayList<>();
+            for (int i = 0; i < array.size(); i++) {
+                JSONObject obj = array.getJSONObject(i);
+                EmployeeImportRow row = new EmployeeImportRow();
+                UserAddBO user = row.getUser();
+
+                String realname = StrUtil.trim(obj.getStr("realname"));
+                String username = StrUtil.trim(obj.getStr("username"));
+                user.setRealname(realname);
+                user.setUsername(username);
+                user.setPassword(StrUtil.trim(obj.getStr("password")));
+                user.setPost(StrUtil.trim(obj.getStr("post")));
+                user.setMobile(StrUtil.trim(obj.getStr("mobile")));
+                user.setEmail(StrUtil.trim(obj.getStr("email")));
+                user.setEmployeeStatus(resolveEmployeeStatus(obj.getStr("employeeStatus")));
+                user.setStatus(1);
+
+                String deptName = StrUtil.trim(obj.getStr("deptName"));
+                row.setDeptName(deptName);
+                if (StrUtil.isNotBlank(deptName)) {
+                    Long deptId = deptNameToId.get(deptName);
+                    if (deptId != null) {
+                        user.setDeptId(deptId);
+                    } else {
+                        row.setDeptResolved(false);
+                    }
+                }
+
+                if (StrUtil.isBlank(realname)) {
+                    row.getErrors().add("姓名不能为空");
+                }
+                if (StrUtil.isBlank(username)) {
+                    row.getErrors().add("用户名不能为空");
+                }
+                rows.add(row);
+            }
+
+            // 批量查重（username 已存在 → 覆盖更新）
+            Set<String> usernames = rows.stream()
+                    .map(r -> r.getUser().getUsername())
+                    .filter(StrUtil::isNotBlank)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            if (!usernames.isEmpty()) {
+                Map<String, Long> existing = manageUserService.findUsersByUsernames(usernames).stream()
+                        .collect(Collectors.toMap(
+                                ManagerUser::getUsername,
+                                ManagerUser::getUserId,
+                                (a, b) -> a));
+                for (EmployeeImportRow row : rows) {
+                    Long id = existing.get(row.getUser().getUsername());
+                    if (id != null && !row.hasError()) {
+                        row.setDuplicate(true);
+                        row.setExistingUserId(id);
+                    }
+                }
+            }
+
+            pendingEmployeeImportStore.save(sessionId, rows);
+            return buildPreview(rows);
         } catch (Exception e) {
-            return "员工名单解析失败：" + e.getMessage();
+            log.error("【Tool调用】previewEmployeeImport 失败: {}", e.getMessage(), e);
+            return "员工名单预览失败：" + e.getMessage();
         }
-        if (array.isEmpty()) {
-            return "没有识别到任何员工记录。";
-        }
-
-        // 部门名称 → ID 映射（一次性加载全部部门，与 ManageUserServiceImpl 一致）
-        Map<String, Long> deptNameToId = deptService.list().stream()
-                .filter(d -> StrUtil.isNotBlank(d.getDeptName()))
-                .collect(Collectors.toMap(ManagerDept::getDeptName, ManagerDept::getDeptId, (a, b) -> a));
-
-        List<EmployeeImportRow> rows = new ArrayList<>();
-        for (int i = 0; i < array.size(); i++) {
-            JSONObject obj = array.getJSONObject(i);
-            EmployeeImportRow row = new EmployeeImportRow();
-            UserAddBO user = row.getUser();
-
-            String realname = StrUtil.trim(obj.getStr("realname"));
-            String username = StrUtil.trim(obj.getStr("username"));
-            user.setRealname(realname);
-            user.setUsername(username);
-            user.setPassword(StrUtil.trim(obj.getStr("password")));
-            user.setPost(StrUtil.trim(obj.getStr("post")));
-            user.setMobile(StrUtil.trim(obj.getStr("mobile")));
-            user.setEmail(StrUtil.trim(obj.getStr("email")));
-            user.setEmployeeStatus(resolveEmployeeStatus(obj.getStr("employeeStatus")));
-            user.setStatus(1);
-
-            String deptName = StrUtil.trim(obj.getStr("deptName"));
-            row.setDeptName(deptName);
-            if (StrUtil.isNotBlank(deptName)) {
-                Long deptId = deptNameToId.get(deptName);
-                if (deptId != null) {
-                    user.setDeptId(deptId);
-                } else {
-                    row.setDeptResolved(false);
-                }
-            }
-
-            if (StrUtil.isBlank(realname)) {
-                row.getErrors().add("姓名不能为空");
-            }
-            if (StrUtil.isBlank(username)) {
-                row.getErrors().add("用户名不能为空");
-            }
-            rows.add(row);
-        }
-
-        // 批量查重（username 已存在 → 覆盖更新）
-        Set<String> usernames = rows.stream()
-                .map(r -> r.getUser().getUsername())
-                .filter(StrUtil::isNotBlank)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        if (!usernames.isEmpty()) {
-            Map<String, Long> existing = manageUserService.findUsersByUsernames(usernames).stream()
-                    .collect(Collectors.toMap(
-                            com.kakarote.ai_crm.entity.PO.ManagerUser::getUsername,
-                            com.kakarote.ai_crm.entity.PO.ManagerUser::getUserId,
-                            (a, b) -> a));
-            for (EmployeeImportRow row : rows) {
-                Long id = existing.get(row.getUser().getUsername());
-                if (id != null) {
-                    row.setDuplicate(true);
-                    row.setExistingUserId(id);
-                }
-            }
-        }
-
-        pendingEmployeeImportStore.save(sessionId, rows);
-        return buildPreview(rows);
     }
 
     /** 中文/英文员工状态 → 标准 value。 */
