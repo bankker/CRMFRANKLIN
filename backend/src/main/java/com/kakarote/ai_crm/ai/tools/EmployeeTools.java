@@ -194,6 +194,7 @@ public class EmployeeTools {
                 }
             } catch (Exception e) {
                 skipped++;
+                // 该行已通过校验（用户名非空），异常来自建号/更新调用，用用户名标识更有意义
                 skipReasons.add(StrUtil.blankToDefault(u.getUsername(), "(无用户名)") + "：" + e.getMessage());
                 log.warn("批量导入员工失败 username={}", u.getUsername(), e);
             }
@@ -203,7 +204,7 @@ public class EmployeeTools {
         sb.append("导入完成：新建 ").append(created).append(" 人，更新 ").append(updated)
           .append(" 人，跳过 ").append(skipped).append(" 行。");
         if (created > 0) {
-            sb.append(" 新建员工的默认登录密码为 123456，请提醒他们首次登录后修改。");
+            sb.append("\n新建员工的默认登录密码为 123456，请提醒他们首次登录后修改。");
         }
         if (!skipReasons.isEmpty()) {
             sb.append("\n跳过明细：\n").append(String.join("\n", skipReasons));

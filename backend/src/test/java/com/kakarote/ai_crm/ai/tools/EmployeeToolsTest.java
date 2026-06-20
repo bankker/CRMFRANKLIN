@@ -23,6 +23,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -142,8 +143,20 @@ class EmployeeToolsTest {
 
         String result = tools.confirmEmployeeImport();
 
-        assertThat(result).contains("新建 0 人", "跳过 1 行");
+        assertThat(result).contains("新建 0 人", "更新 0 人", "跳过 1 行");
         verify(manageUserService, never()).addUser(any());
+    }
+
+    @Test
+    void confirmSkipsRowWhenServiceThrows() {
+        stubExistingUsers(List.of());
+        doThrow(new RuntimeException("用户名已存在")).when(manageUserService).addUser(any());
+        tools.previewEmployeeImport("[{\"realname\":\"Dave\",\"username\":\"dave\"}]");
+
+        String result = tools.confirmEmployeeImport();
+
+        assertThat(result).contains("新建 0 人", "跳过 1 行");
+        assertThat(result).contains("dave", "用户名已存在");
     }
 
     @Test
