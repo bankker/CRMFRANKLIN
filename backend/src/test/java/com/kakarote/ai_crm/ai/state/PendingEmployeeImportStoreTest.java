@@ -62,4 +62,12 @@ class PendingEmployeeImportStoreTest {
         assertThat(store.remove(100L)).isNotNull();
         assertThat(store.get(100L)).isNull();
     }
+
+    @Test
+    void nullSessionIdIsIgnored() {
+        PendingEmployeeImportStore store = new PendingEmployeeImportStore();
+        store.save(null, List.of(row("alice")));
+
+        assertThat(store.get(null)).isNull();
+    }
 }

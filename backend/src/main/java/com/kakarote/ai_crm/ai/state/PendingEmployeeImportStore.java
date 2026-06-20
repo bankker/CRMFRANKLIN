@@ -22,7 +22,7 @@ public class PendingEmployeeImportStore {
         if (sessionId == null || rows == null) {
             return;
         }
-        pendingRequests.put(sessionId, new PendingEmployeeImport(rows, Instant.now().plus(PENDING_TTL)));
+        pendingRequests.put(sessionId, new PendingEmployeeImport(List.copyOf(rows), Instant.now().plus(PENDING_TTL)));
     }
 
     public PendingEmployeeImport get(Long sessionId) {
