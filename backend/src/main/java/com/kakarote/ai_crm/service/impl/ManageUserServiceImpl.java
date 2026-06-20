@@ -82,6 +82,16 @@ public class ManageUserServiceImpl extends ServiceImpl<ManageUserMapper, Manager
         return baseMapper.queryUsersByUsername(StrUtil.trim(username));
     }
 
+    @Override
+    public List<ManagerUser> findUsersByUsernames(java.util.Collection<String> usernames) {
+        if (usernames == null || usernames.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return baseMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ManagerUser>()
+                        .in(ManagerUser::getUsername, usernames));
+    }
+
     /**
      * 添加用户
      *
