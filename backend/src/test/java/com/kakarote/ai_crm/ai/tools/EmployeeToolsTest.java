@@ -2,6 +2,8 @@ package com.kakarote.ai_crm.ai.tools;
 
 import com.kakarote.ai_crm.ai.context.AiContextHolder;
 import com.kakarote.ai_crm.ai.state.PendingEmployeeImportStore;
+import com.kakarote.ai_crm.entity.BO.UserAddBO;
+import com.kakarote.ai_crm.entity.BO.UserUpdateBO;
 import com.kakarote.ai_crm.entity.PO.ManagerDept;
 import com.kakarote.ai_crm.entity.PO.ManagerUser;
 import com.kakarote.ai_crm.service.IManagerDeptService;
@@ -20,6 +22,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -104,6 +109,54 @@ class EmployeeToolsTest {
         String result = tools.previewEmployeeImport("not json");
 
         assertThat(result).contains("没有识别到有效的员工名单");
+        assertThat(store.get(SESSION_ID)).isNull();
+    }
+
+    private void stubExistingUsers(List<ManagerUser> existing) {
+        when(manageUserService.findUsersByUsernames(any())).thenReturn(existing);
+    }
+
+    @Test
+    void confirmCreatesNewAppliesDefaultPasswordAndUpdatesDuplicate() {
+        stubExistingUsers(List.of(user(99L, "bob")));
+        String json = "["
+            + "{\"realname\":\"Alice\",\"username\":\"alice\"},"
+            + "{\"realname\":\"Bob\",\"username\":\"bob\",\"mobile\":\"139\"}"
+            + "]";
+        tools.previewEmployeeImport(json);
+
+        String result = tools.confirmEmployeeImport();
+
+        assertThat(result).contains("新建 1 人", "更新 1 人", "跳过 0 行");
+        verify(manageUserService).addUser(argThat((UserAddBO u) ->
+            "alice".equals(u.getUsername()) && "123456".equals(u.getPassword())));
+        verify(manageUserService).updateUser(argThat((UserUpdateBO u) ->
+            u.getUserId().equals(99L) && "139".equals(u.getMobile())));
+        assertThat(store.get(SESSION_ID)).isNull();
+    }
+
+    @Test
+    void confirmSkipsErrorRows() {
+        stubExistingUsers(List.of());
+        tools.previewEmployeeImport("[{\"realname\":\"\",\"username\":\"\"}]");
+
+        String result = tools.confirmEmployeeImport();
+
+        assertThat(result).contains("新建 0 人", "跳过 1 行");
+        verify(manageUserService, never()).addUser(any());
+    }
+
+    @Test
+    void confirmWithoutDraftReturnsHint() {
+        assertThat(tools.confirmEmployeeImport()).contains("没有待确认的员工导入草稿");
+    }
+
+    @Test
+    void cancelClearsDraft() {
+        stubExistingUsers(List.of());
+        tools.previewEmployeeImport("[{\"realname\":\"Alice\",\"username\":\"alice\"}]");
+
+        assertThat(tools.cancelEmployeeImport()).contains("已取消");
         assertThat(store.get(SESSION_ID)).isNull();
     }
 }

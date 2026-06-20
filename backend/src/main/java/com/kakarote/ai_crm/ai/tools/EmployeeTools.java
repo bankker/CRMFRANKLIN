@@ -10,6 +10,7 @@ import com.kakarote.ai_crm.ai.state.PendingEmployeeImportStore;
 import com.kakarote.ai_crm.ai.tools.support.AiToolPermission;
 import com.kakarote.ai_crm.common.enums.EmployeeStatusEnum;
 import com.kakarote.ai_crm.entity.BO.UserAddBO;
+import com.kakarote.ai_crm.entity.BO.UserUpdateBO;
 import com.kakarote.ai_crm.entity.PO.ManagerDept;
 import com.kakarote.ai_crm.entity.PO.ManagerUser;
 import com.kakarote.ai_crm.service.IManagerDeptService;
@@ -144,6 +145,84 @@ public class EmployeeTools {
             log.error("【Tool调用】previewEmployeeImport 失败: {}", e.getMessage(), e);
             return "员工名单预览失败：" + e.getMessage();
         }
+    }
+
+    @Tool(description = "确认执行已预览的员工批量导入。仅当之前调用过 previewEmployeeImport 且用户明确表示\"确认导入/继续/可以\"时调用。"
+            + "会根据暂存草稿真正建号：用户名不存在则新建（未填密码默认123456），用户名已存在则更新该员工资料（不改密码）；有错误的行会被跳过。")
+    @AiToolPermission(value = "user:create", action = "确认批量导入员工")
+    public String confirmEmployeeImport() {
+        Long sessionId = AiContextHolder.getCurrentSessionId();
+        if (sessionId == null) {
+            return "确认导入失败：当前会话不存在。";
+        }
+        PendingEmployeeImportStore.PendingEmployeeImport pending = pendingEmployeeImportStore.remove(sessionId);
+        if (pending == null) {
+            return "当前没有待确认的员工导入草稿，请先上传名单并预览。";
+        }
+
+        int created = 0;
+        int updated = 0;
+        int skipped = 0;
+        List<String> skipReasons = new ArrayList<>();
+
+        for (EmployeeImportRow row : pending.rows()) {
+            UserAddBO u = row.getUser();
+            if (row.hasError()) {
+                skipped++;
+                skipReasons.add(StrUtil.blankToDefault(u.getRealname(), "(无姓名)")
+                        + "：" + String.join("、", row.getErrors()));
+                continue;
+            }
+            try {
+                if (row.isDuplicate()) {
+                    UserUpdateBO update = new UserUpdateBO();
+                    update.setUserId(row.getExistingUserId());
+                    update.setRealname(u.getRealname());
+                    update.setPost(u.getPost());
+                    update.setMobile(u.getMobile());
+                    update.setEmail(u.getEmail());
+                    update.setDeptId(u.getDeptId());
+                    update.setEmployeeStatus(u.getEmployeeStatus());
+                    manageUserService.updateUser(update);
+                    updated++;
+                } else {
+                    if (StrUtil.isBlank(u.getPassword())) {
+                        u.setPassword(DEFAULT_PASSWORD);
+                    }
+                    manageUserService.addUser(u);
+                    created++;
+                }
+            } catch (Exception e) {
+                skipped++;
+                skipReasons.add(StrUtil.blankToDefault(u.getUsername(), "(无用户名)") + "：" + e.getMessage());
+                log.warn("批量导入员工失败 username={}", u.getUsername(), e);
+            }
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("导入完成：新建 ").append(created).append(" 人，更新 ").append(updated)
+          .append(" 人，跳过 ").append(skipped).append(" 行。");
+        if (created > 0) {
+            sb.append(" 新建员工的默认登录密码为 123456，请提醒他们首次登录后修改。");
+        }
+        if (!skipReasons.isEmpty()) {
+            sb.append("\n跳过明细：\n").append(String.join("\n", skipReasons));
+        }
+        return sb.toString();
+    }
+
+    @Tool(description = "取消尚未确认的员工批量导入。当用户在预览后表示\"不导入了/取消/算了\"时调用。")
+    @AiToolPermission(value = "user:create", action = "取消批量导入员工")
+    public String cancelEmployeeImport() {
+        Long sessionId = AiContextHolder.getCurrentSessionId();
+        if (sessionId == null) {
+            return "取消失败：当前会话不存在。";
+        }
+        PendingEmployeeImportStore.PendingEmployeeImport pending = pendingEmployeeImportStore.remove(sessionId);
+        if (pending == null) {
+            return "当前没有待确认的员工导入草稿。";
+        }
+        return "已取消本次员工批量导入，未做任何改动。";
     }
 
     /** 中文/英文员工状态 → 标准 value。 */
