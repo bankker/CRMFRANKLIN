@@ -24,6 +24,7 @@ public class ChatApplicationRegistry {
     public static final String TOOL_GROUP_KNOWLEDGE = "knowledge";
     public static final String TOOL_GROUP_CRM_NOOP = "crm_noop";
     public static final String TOOL_GROUP_EMPLOYEE = "employee";
+    public static final String TOOL_GROUP_EMPLOYEE_LOOKUP = "employee_lookup";
 
     private final Map<String, ChatApplicationDefinition> applications = new LinkedHashMap<>();
 
@@ -84,9 +85,10 @@ public class ChatApplicationRegistry {
                 当用户要求管理项目或项目任务时，优先调用 ProjectTools 中的项目工具，不要把项目任务误当作普通个人任务。
                 创建或修改项目、项目任务后，只有在工具结果确认成功后，才能说数据已创建、更新、移动或删除成功。
                 如果用户只说“任务”但上下文明确是在项目技能中，请先判断是否指项目任务；缺少项目ID或任务ID且无法从上下文确认时，请先询问。
+                当需要按人名给项目或任务指派负责人时，先调用 searchEmployees 在通讯录中按姓名模糊查找，拿到对应的用户ID再作为 ownerIdStr 传入；不要凭空编造用户ID。若一个名字匹配到多个人或无法确定，请把候选列表给用户确认后再指派。
                 """,
                 false,
-                List.of(TOOL_GROUP_PROJECT, TOOL_GROUP_KNOWLEDGE),
+                List.of(TOOL_GROUP_PROJECT, TOOL_GROUP_KNOWLEDGE, TOOL_GROUP_EMPLOYEE_LOOKUP),
                 List.of("列出进行中的项目", "帮我新建一个项目", "查看这个项目的任务", "给某个项目新增一个任务")
         ));
         register(new ChatApplicationDefinition(
@@ -121,7 +123,7 @@ public class ChatApplicationRegistry {
                 只有在工具结果确认成功后，才能说数据已创建、更新或关联成功。
                 """,
                 false,
-                List.of(TOOL_GROUP_TASK_SCHEDULE, TOOL_GROUP_KNOWLEDGE, TOOL_GROUP_EMPLOYEE),
+                List.of(TOOL_GROUP_TASK_SCHEDULE, TOOL_GROUP_KNOWLEDGE, TOOL_GROUP_EMPLOYEE, TOOL_GROUP_EMPLOYEE_LOOKUP),
                 List.of("上传名单帮我批量添加员工", "明天下午让他完成客户资料整理", "下周一上午和他开项目复盘会", "总结这个员工最近的任务和附件")
         ));
         register(new ChatApplicationDefinition(
