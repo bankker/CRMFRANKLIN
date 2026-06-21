@@ -29,6 +29,16 @@ public class ImConversationServiceImpl extends ServiceImpl<ImConversationMapper,
     @Autowired
     private ImMessageMapper messageMapper;
 
+    @org.springframework.context.annotation.Lazy
+    @Autowired
+    private com.kakarote.ai_crm.service.ImMessageService imMessageService;
+
+    @Autowired
+    private com.kakarote.ai_crm.service.ManageUserService manageUserService;
+
+    @Autowired(required = false)
+    private com.kakarote.ai_crm.service.FileStorageService fileStorageService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ImConversation getOrCreateDirect(Long currentUserId, Long peerUserId) {
@@ -98,5 +108,51 @@ public class ImConversationServiceImpl extends ServiceImpl<ImConversationMapper,
                 .gt(ImMessage::getId, lastRead)
                 .ne(ImMessage::getSenderId, userId)
                 .eq(ImMessage::getStatus, "normal"));
+    }
+
+    @Override
+    public java.util.List<com.kakarote.ai_crm.entity.VO.ImConversationVO> listMyConversations(Long userId) {
+        java.util.List<ImConversationMember> myMemberships = memberMapper.selectList(
+                new LambdaQueryWrapper<ImConversationMember>()
+                        .eq(ImConversationMember::getUserId, userId));
+        java.util.List<com.kakarote.ai_crm.entity.VO.ImConversationVO> out = new java.util.ArrayList<>();
+        for (ImConversationMember mine : myMemberships) {
+            ImConversation conv = getById(mine.getConversationId());
+            if (conv == null) {
+                continue;
+            }
+            // peer = the other member of this direct conversation
+            ImConversationMember peerMember = memberMapper.selectOne(
+                    new LambdaQueryWrapper<ImConversationMember>()
+                            .eq(ImConversationMember::getConversationId, conv.getId())
+                            .ne(ImConversationMember::getUserId, userId)
+                            .last("LIMIT 1"));
+            com.kakarote.ai_crm.entity.VO.ImConversationVO vo = new com.kakarote.ai_crm.entity.VO.ImConversationVO();
+            vo.setId(String.valueOf(conv.getId()));
+            vo.setUpdateTime(conv.getUpdateTime());
+            vo.setUnreadCount(unreadCount(conv.getId(), userId));
+            if (peerMember != null) {
+                vo.setPeerUserId(String.valueOf(peerMember.getUserId()));
+                com.kakarote.ai_crm.entity.PO.ManagerUser peer = manageUserService.getById(peerMember.getUserId());
+                if (peer != null) {
+                    vo.setPeerName(cn.hutool.core.util.StrUtil.blankToDefault(peer.getRealname(), peer.getUsername()));
+                    if (cn.hutool.core.util.StrUtil.isNotBlank(peer.getImg()) && fileStorageService != null) {
+                        try {
+                            vo.setPeerAvatarUrl(fileStorageService.getUrl(peer.getImg()));
+                        } catch (Exception ignored) {
+                            // leave avatar null
+                        }
+                    }
+                }
+            }
+            if (conv.getLastMessageId() != null) {
+                vo.setLastMessage(imMessageService.getMessageVO(conv.getLastMessageId()));
+            }
+            out.add(vo);
+        }
+        out.sort(java.util.Comparator.comparing(
+                com.kakarote.ai_crm.entity.VO.ImConversationVO::getUpdateTime,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        return out;
     }
 }

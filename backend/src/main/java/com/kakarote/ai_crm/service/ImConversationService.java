@@ -25,4 +25,7 @@ public interface ImConversationService extends IService<ImConversation> {
         long hi = Math.max(a, b);
         return lo + "_" + hi;
     }
+
+    /** All conversations the user is a member of, newest-activity first, with peer info, last message, and unread. */
+    java.util.List<com.kakarote.ai_crm.entity.VO.ImConversationVO> listMyConversations(Long userId);
 }
