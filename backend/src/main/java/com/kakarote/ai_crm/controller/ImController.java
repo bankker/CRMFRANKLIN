@@ -59,7 +59,7 @@ public class ImController {
                                              @RequestParam(value = "beforeId", required = false) Long beforeId,
                                              @RequestParam(value = "limit", defaultValue = "30") int limit) {
         conversationService.assertMember(conversationId, UserUtil.getUserId());
-        return Result.ok(messageService.history(conversationId, beforeId, limit));
+        return Result.ok(messageService.history(conversationId, UserUtil.getUserId(), beforeId, limit));
     }
 
     @PostMapping("/messages")
