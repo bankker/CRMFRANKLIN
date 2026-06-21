@@ -137,6 +137,10 @@ public class ChatServiceImpl implements IChatService {
 
     private static final int MAX_EXTRACTED_TEXT_LENGTH = 3000;
     private static final String CHAT_ERROR_MESSAGE = "抱歉，处理您的请求时发生错误。请稍后重试。";
+    private static final String TOKEN_LIMIT_HINT =
+            "本次需要处理的数据较多，AI 生成的内容超出了「最大 Token 数」限制被截断，导致本次操作无法完成。\n"
+            + "请前往「系统设置 → API/AI」调高「最大 Token 数」（例如 8192）后重试；"
+            + "如果单次数据量很大，也可以分批处理（例如分多次上传或粘贴名单）。";
 
     private final Tika tika = new Tika();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -1575,6 +1579,10 @@ public class ChatServiceImpl implements IChatService {
 
     private String resolveAiChatErrorMessage(Throwable error,
                                              DynamicChatClientProvider.AiRuntimeConfigSnapshot runtimeConfig) {
+        // 工具调用参数因「最大 Token 数」上限被截断，导致 JSON 解析失败（典型场景：一次导入大量数据）。
+        if (isTokenLimitTruncationError(error)) {
+            return TOKEN_LIMIT_HINT;
+        }
         WebClientResponseException exception = findWebClientResponseException(error);
         if (exception == null) {
             return CHAT_ERROR_MESSAGE;
@@ -1606,6 +1614,30 @@ public class ChatServiceImpl implements IChatService {
             return "AI 服务返回错误：" + providerMessage + "。请检查 AI 配置后重试。";
         }
         return CHAT_ERROR_MESSAGE;
+    }
+
+    /**
+     * 判断异常是否为「模型输出被 max tokens 截断、导致工具调用参数 JSON 不完整」这一类错误。
+     * 典型表现：Jackson 抛出 JsonEOFException（"Unexpected end-of-input" / 缺少结束引号），
+     * 外层包成 ToolExecutionException。沿 cause 链查找以兼容不同包装层级。
+     */
+    private boolean isTokenLimitTruncationError(Throwable error) {
+        Throwable current = error;
+        int depth = 0;
+        while (current != null && depth++ < 12) {
+            if (current.getClass().getName().contains("JsonEOFException")) {
+                return true;
+            }
+            if (containsAny(current.getMessage(), "Unexpected end-of-input", "expecting closing quote")) {
+                return true;
+            }
+            Throwable cause = current.getCause();
+            if (cause == current) {
+                break;
+            }
+            current = cause;
+        }
+        return false;
     }
 
     private String extractProviderErrorMessage(String responseBody) {
