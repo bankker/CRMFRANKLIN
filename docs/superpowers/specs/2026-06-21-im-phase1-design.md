@@ -22,7 +22,7 @@ Give every address-book user (`manager_user`) the ability to send and receive me
 
 ## Data Model
 
-New Flyway migration (next free `V*` after the current max — verify at implementation). All tables carry `tenant_id`; IDs are Snowflake `BIGINT`.
+New Flyway migration (next free `V*` after the current max — verify at implementation). IDs are Snowflake `BIGINT`. **Correction (verified against the actual code):** this codebase is effectively single-tenant — there is no tenant interceptor, no `tenant_id` columns, and no `TenantContextHolder` (e.g. `crm_chat_session` is scoped only by `user_id`). So the IM tables do **not** carry `tenant_id`; scoping is enforced by conversation membership in the service layer.
 
 - **`crm_im_conversation`** — `id`, `tenant_id`, `type` (`direct` in Phase 1), `member_key` (for `direct`: the two member user IDs sorted and joined as `<minId>_<maxId>`, **unique per tenant**, used to find-or-create the DM and prevent duplicate conversations), `last_message_id`, `create_time`, `update_time` (last activity, for sorting the conversation list).
 - **`crm_im_conversation_member`** — `id`, `tenant_id`, `conversation_id`, `user_id`, `last_read_message_id` (0/null = nothing read), `create_time`. Unique `(conversation_id, user_id)`.
