@@ -12,6 +12,7 @@ export interface ImMessage {
   attachmentMime?: string | null
   status: 'normal' | 'recalled'
   createTime: string
+  senderName?: string | null
 }
 
 export interface ImConversation {

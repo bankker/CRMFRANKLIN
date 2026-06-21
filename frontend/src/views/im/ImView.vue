@@ -94,7 +94,7 @@
             <div style="min-width:0;">
               <div style="font-size:15.5px;font-weight:700;color:#1d1c1d;">{{ convName(activeConv) }}</div>
               <div v-if="!isChannel(activeConv)" style="font-size:12px;color:#86868a;">{{ im.presence[activeConv.peerUserId] ? '在线' : '离线' }}</div>
-              <div v-else style="font-size:12px;color:#86868a;">{{ activeConv.memberCount ?? '' }} 人</div>
+              <div v-else style="font-size:12px;color:#86868a;">{{ activeConv.memberCount != null ? activeConv.memberCount + ' 人' : '' }}</div>
             </div>
           </div>
           <div v-if="isChannel(activeConv)" style="flex:none;">
@@ -121,12 +121,12 @@
                 <div
                   v-if="row.showAvatar"
                   class="wk-im-avatar"
-                  :style="{ width: '38px', height: '38px', borderRadius: '10px', fontSize: '14px', marginTop: '3px', background: row.mine ? '#6d4aff' : avatarBg(activeConv.id, convName(activeConv)) }"
-                >{{ row.mine ? meAvatarText : convAvatarText(activeConv) }}</div>
+                  :style="{ width: '38px', height: '38px', borderRadius: '10px', fontSize: '14px', marginTop: '3px', background: msgAvatarBg(row) }"
+                >{{ msgAvatarText(row) }}</div>
               </div>
               <div style="flex:1;min-width:0;padding-top:2px;">
                 <div v-if="row.showHeader" style="display:flex;align-items:baseline;gap:8px;margin-bottom:2px;">
-                  <span style="font-weight:700;font-size:14.5px;color:#1d1c1d;">{{ row.mine ? '我' : convName(activeConv) }}</span>
+                  <span style="font-weight:700;font-size:14.5px;color:#1d1c1d;">{{ msgSenderName(row) }}</span>
                   <span style="font-size:11px;color:#a7a7ab;">{{ clockTime(row.msg.createTime) }}</span>
                 </div>
                 <div v-if="row.msg.status === 'recalled'" style="font-size:13.5px;color:#a7a7ab;font-style:italic;">该消息已撤回</div>
@@ -231,7 +231,7 @@
         <el-radio value="public">公开（全员可浏览加入）</el-radio>
         <el-radio value="private">私有（仅邀请）</el-radio>
       </el-radio-group>
-      <el-input v-model="memberKeyword" placeholder="搜索同事添加为成员" class="mb-2" @input="im.refreshContacts(memberKeyword)" />
+      <el-input v-model="createMemberKeyword" placeholder="搜索同事添加为成员" class="mb-2" @input="im.refreshContacts(createMemberKeyword)" />
       <div style="max-height:240px;overflow-y:auto;">
         <label v-for="ct in im.contacts" :key="ct.userId" class="wk-im-contact" style="cursor:pointer;">
           <input type="checkbox" :value="ct.userId" v-model="channelForm.memberIds" />
@@ -270,9 +270,9 @@
           <span v-if="mb.online" class="wk-im-dot" style="position:static;border:none;width:8px;height:8px;" />
         </div>
       </div>
-      <el-input v-model="memberKeyword" placeholder="搜索同事添加" class="mb-2" @input="im.refreshContacts(memberKeyword)" />
+      <el-input v-model="addMemberKeyword" placeholder="搜索同事添加" class="mb-2" @input="im.refreshContacts(addMemberKeyword)" />
       <div style="max-height:200px;overflow-y:auto;">
-        <div v-for="ct in im.contacts" :key="ct.userId" class="wk-im-contact" @click="addOneMember(ct.userId)">
+        <div v-for="ct in addableContacts" :key="ct.userId" class="wk-im-contact" @click="addOneMember(ct.userId)">
           <span style="font-size:14px;">{{ ct.name }}</span>
           <span style="margin-left:auto;font-size:12px;color:#6d4aff;">添加</span>
         </div>
@@ -310,7 +310,8 @@ const composerEl = ref<HTMLTextAreaElement | null>(null)
 const openCreate = ref(false)
 const openBrowse = ref(false)
 const openMembers = ref(false)
-const memberKeyword = ref('')
+const createMemberKeyword = ref('')
+const addMemberKeyword = ref('')
 const browseKeyword = ref('')
 const browseList = ref<ImConversation[]>([])
 const memberList = ref<ImContact[]>([])
@@ -342,6 +343,23 @@ function avatarText(name?: string | null): string {
 function isChannel(c: ImConversation) { return c.type === 'channel' }
 function convName(c: ImConversation) { return c.type === 'channel' ? (c.name || '频道') : c.peerName }
 function convAvatarText(c: ImConversation) { return c.type === 'channel' ? '#' : avatarText(c.peerName) }
+
+// Per-message sender helpers (channel-aware)
+function msgSenderName(row: GroupedRow): string {
+  if (row.mine) return '我'
+  if (activeConv.value && isChannel(activeConv.value)) return row.msg.senderName || convName(activeConv.value)
+  return activeConv.value ? convName(activeConv.value) : ''
+}
+function msgAvatarText(row: GroupedRow): string {
+  if (row.mine) return meAvatarText.value
+  if (activeConv.value && isChannel(activeConv.value)) return avatarText(row.msg.senderName)
+  return activeConv.value ? convAvatarText(activeConv.value) : '?'
+}
+function msgAvatarBg(row: GroupedRow): string {
+  if (row.mine) return '#6d4aff'
+  if (activeConv.value && isChannel(activeConv.value)) return avatarBg(row.msg.senderId, row.msg.senderName)
+  return activeConv.value ? avatarBg(activeConv.value.id, convName(activeConv.value)) : '#7c5cff'
+}
 
 function parseTime(s?: string | null): number {
   if (!s) return 0
@@ -386,6 +404,10 @@ function dividerLabel(s?: string | null): string {
 
 const activeConv = computed(() =>
   im.conversations.find((c) => c.id === im.activeConversationId) || null
+)
+
+const addableContacts = computed(() =>
+  im.contacts.filter(ct => !memberList.value.some(m => m.userId === ct.userId))
 )
 
 const filteredConversations = computed(() => {
@@ -473,24 +495,35 @@ async function startChat(userId: string) {
 // New menu handler
 function onNewMenu(cmd: string) {
   if (cmd === 'dm') { openContacts.value = true; im.refreshContacts() }
-  else if (cmd === 'channel') { openCreate.value = true; channelForm.value = { name: '', description: '', visibility: 'public', memberIds: [] }; im.refreshContacts() }
+  else if (cmd === 'channel') { openCreate.value = true; channelForm.value = { name: '', description: '', visibility: 'public', memberIds: [] }; createMemberKeyword.value = ''; im.refreshContacts() }
   else { openBrowse.value = true; void loadBrowse() }
 }
 
 async function submitCreateChannel() {
   if (!channelForm.value.name.trim()) return
-  openCreate.value = false
-  await im.createChannelAction({
-    name: channelForm.value.name.trim(),
-    description: channelForm.value.description.trim(),
-    visibility: channelForm.value.visibility,
-    memberIds: channelForm.value.memberIds,
-  })
+  try {
+    await im.createChannelAction({
+      name: channelForm.value.name.trim(),
+      description: channelForm.value.description.trim(),
+      visibility: channelForm.value.visibility,
+      memberIds: channelForm.value.memberIds,
+    })
+    openCreate.value = false
+  } catch { /* global handler shows the error toast; keep dialog open for retry */ }
 }
 
 async function loadBrowse() { browseList.value = await im.browseChannels(browseKeyword.value) }
-async function joinAndOpen(id: string) { openBrowse.value = false; await im.joinChannelAction(id) }
-async function loadMembers() { if (im.activeConversationId) memberList.value = await im.fetchChannelMembers(im.activeConversationId) }
+async function joinAndOpen(id: string) {
+  try {
+    await im.joinChannelAction(id)
+    openBrowse.value = false
+  } catch { /* global handler shows the error toast; keep dialog open for retry */ }
+}
+async function loadMembers() {
+  addMemberKeyword.value = ''
+  im.refreshContacts()
+  if (im.activeConversationId) memberList.value = await im.fetchChannelMembers(im.activeConversationId)
+}
 async function addOneMember(userId: string) {
   if (!im.activeConversationId) return
   await im.addMembersAction(im.activeConversationId, [userId])

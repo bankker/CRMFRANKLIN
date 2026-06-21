@@ -104,7 +104,7 @@ export const useImStore = defineStore('im', () => {
     const conv = conversations.value.find((c) => c.id === env.conversationId)
     const preview = env.message.status === 'recalled' ? '撤回了一条消息'
       : (env.message.contentType === 'text' ? (env.message.content || '') : '[附件]')
-    new Notification(conv?.peerName || '新消息', { body: preview })
+    new Notification(conv?.peerName || conv?.name || '新消息', { body: preview })
   }
 
   async function refreshConversations() {
