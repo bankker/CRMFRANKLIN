@@ -25,6 +25,7 @@ public class ImPresenceListener {
 
     @EventListener
     public void onDisconnect(SessionDisconnectEvent event) {
+        // SessionDisconnectEvent has no getUser(); unwrap the principal from the raw message.
         Principal user = StompHeaderAccessor.wrap(event.getMessage()).getUser();
         String userId = principalName(user);
         if (userId != null) {

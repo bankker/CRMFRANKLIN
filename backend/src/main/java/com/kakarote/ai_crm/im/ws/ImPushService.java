@@ -24,6 +24,7 @@ public class ImPushService {
         for (Long uid : memberUserIds) {
             long unread = conversationService.unreadCount(conversationId, uid);
             ImPushEnvelope env = new ImPushEnvelope("message", String.valueOf(conversationId), message, unread);
+            // Spring resolves this to /user/{userId}/queue/im (user prefix + session suffix) for SimpleBroker.
             messagingTemplate.convertAndSendToUser(String.valueOf(uid), USER_QUEUE, env);
         }
     }
@@ -32,6 +33,7 @@ public class ImPushService {
     public void pushUnread(Long conversationId, Long userId) {
         long unread = conversationService.unreadCount(conversationId, userId);
         ImPushEnvelope env = new ImPushEnvelope("unread", String.valueOf(conversationId), null, unread);
+        // Spring resolves this to /user/{userId}/queue/im (user prefix + session suffix) for SimpleBroker.
         messagingTemplate.convertAndSendToUser(String.valueOf(userId), USER_QUEUE, env);
     }
 }
