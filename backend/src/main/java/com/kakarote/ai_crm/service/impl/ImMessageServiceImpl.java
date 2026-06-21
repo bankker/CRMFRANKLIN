@@ -174,6 +174,12 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
         }
     }
 
+    @Override
+    public ImMessageVO getMessageVO(Long messageId) {
+        ImMessage m = getById(messageId);
+        return m == null ? null : toVO(m);
+    }
+
     private ImMessageVO toVO(ImMessage m) {
         ImMessageVO vo = new ImMessageVO();
         vo.setId(String.valueOf(m.getId()));

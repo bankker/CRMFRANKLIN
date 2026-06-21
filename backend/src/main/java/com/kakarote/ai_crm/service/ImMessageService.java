@@ -22,4 +22,7 @@ public interface ImMessageService extends IService<ImMessage> {
 
     /** Mark conversation read up to the latest message for userId. */
     void markRead(Long conversationId, Long userId);
+
+    /** Build the VO for a single message id (used by the realtime push layer). Returns null if missing. */
+    ImMessageVO getMessageVO(Long messageId);
 }
