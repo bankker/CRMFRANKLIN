@@ -14,6 +14,7 @@ import com.kakarote.ai_crm.ai.app.ChatApplicationRegistry;
 import com.kakarote.ai_crm.ai.context.AiContextHolder;
 import com.kakarote.ai_crm.ai.provider.AiModelCapabilities;
 import com.kakarote.ai_crm.ai.state.PendingCustomerCreationStore;
+import com.kakarote.ai_crm.ai.state.PendingEmployeeImportStore;
 import com.kakarote.ai_crm.ai.tools.KnowledgeTools;
 import com.kakarote.ai_crm.ai.tools.support.AiToolExecutionRecorder;
 import com.kakarote.ai_crm.common.exception.BusinessException;
@@ -124,6 +125,9 @@ public class ChatServiceImpl implements IChatService {
 
     @Autowired
     private PendingCustomerCreationStore pendingCustomerCreationStore;
+
+    @Autowired
+    private PendingEmployeeImportStore pendingEmployeeImportStore;
 
     @Autowired
     private KnowledgeTools knowledgeTools;
@@ -510,6 +514,7 @@ public class ChatServiceImpl implements IChatService {
         );
         chatSessionMapper.deleteById(sessionId);
         pendingCustomerCreationStore.clear(sessionId);
+        pendingEmployeeImportStore.clear(sessionId);
         weKnoraClient.clearConversationSession(sessionId);
         AiContextHolder.clearSession(sessionId);
     }

@@ -23,6 +23,7 @@ public class ChatApplicationRegistry {
     public static final String TOOL_GROUP_RELATION = "relation";
     public static final String TOOL_GROUP_KNOWLEDGE = "knowledge";
     public static final String TOOL_GROUP_CRM_NOOP = "crm_noop";
+    public static final String TOOL_GROUP_EMPLOYEE = "employee";
 
     private final Map<String, ChatApplicationDefinition> applications = new LinkedHashMap<>();
 
@@ -106,17 +107,21 @@ public class ChatApplicationRegistry {
                 ChatApplicationCodes.ADDRESS_BOOK,
                 "通讯录",
                 "customer",
-                "围绕企业员工做任务安排、日程记录、附件归档和知识库检索。",
+                "围绕企业员工做任务安排、日程记录、附件归档和知识库检索，并支持上传名单批量导入员工。",
                 """
                 当前应用是通讯录员工对象助手。你是在围绕当前员工做工作安排、任务记录、日程记录和附件归档，不是在给员工发送即时消息。
                 当用户说“他/她/这个员工/该员工”且当前会话绑定了员工时，默认指当前员工。
                 没有具体执行时间点、只有截止或待办语义时创建任务；出现具体执行时间点时创建日程。
                 创建任务时默认负责人是当前员工；创建日程时默认把当前员工加入参与人。
+                当用户上传包含多名员工信息的文件（表格、文档、图片等）并希望批量添加员工到通讯录时：
+                先从文件内容中识别出员工名单，调用 previewEmployeeImport（传入识别到的员工 JSON 数组）生成预览，
+                把解析出的名单展示给用户并询问是否确认导入；用户确认后调用 confirmEmployeeImport，用户放弃则调用 cancelEmployeeImport。
+                如果文件中没有可识别的员工信息，请如实说明，不要调用导入工具。未填密码的员工将使用默认密码 123456。
                 只有在工具结果确认成功后，才能说数据已创建、更新或关联成功。
                 """,
                 false,
-                List.of(TOOL_GROUP_TASK_SCHEDULE, TOOL_GROUP_KNOWLEDGE),
-                List.of("明天下午让他完成客户资料整理", "下周一上午和他开项目复盘会", "总结这个员工最近的任务和附件")
+                List.of(TOOL_GROUP_TASK_SCHEDULE, TOOL_GROUP_KNOWLEDGE, TOOL_GROUP_EMPLOYEE),
+                List.of("上传名单帮我批量添加员工", "明天下午让他完成客户资料整理", "下周一上午和他开项目复盘会", "总结这个员工最近的任务和附件")
         ));
         register(new ChatApplicationDefinition(
                 ChatApplicationCodes.RELATION,
