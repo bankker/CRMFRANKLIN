@@ -51,8 +51,12 @@ public class ImConversationServiceImpl extends ServiceImpl<ImConversationMapper,
             save(conv);
         } catch (DuplicateKeyException race) {
             // Concurrent create — return the winner.
-            return getOne(new LambdaQueryWrapper<ImConversation>()
+            ImConversation winner = getOne(new LambdaQueryWrapper<ImConversation>()
                     .eq(ImConversation::getMemberKey, key), false);
+            if (winner == null) {
+                throw new BusinessException(SystemCodeEnum.SYSTEM_NO_VALID, "会话并发创建失败，请重试");
+            }
+            return winner;
         }
         for (Long uid : List.of(currentUserId, peerUserId)) {
             ImConversationMember m = new ImConversationMember();
@@ -89,11 +93,10 @@ public class ImConversationServiceImpl extends ServiceImpl<ImConversationMapper,
                 .eq(ImConversationMember::getConversationId, conversationId)
                 .eq(ImConversationMember::getUserId, userId));
         long lastRead = (member == null || member.getLastReadMessageId() == null) ? 0L : member.getLastReadMessageId();
-        Long c = messageMapper.selectCount(new LambdaQueryWrapper<ImMessage>()
+        return messageMapper.selectCount(new LambdaQueryWrapper<ImMessage>()
                 .eq(ImMessage::getConversationId, conversationId)
                 .gt(ImMessage::getId, lastRead)
                 .ne(ImMessage::getSenderId, userId)
                 .eq(ImMessage::getStatus, "normal"));
-        return c == null ? 0L : c;
     }
 }

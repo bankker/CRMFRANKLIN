@@ -84,6 +84,8 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
         // sender has implicitly read their own message
         bumpReadIfNewer(bo.getConversationId(), senderId, m.getId());
 
+        // NOTE: published inside the transaction — any consumer (e.g. the WebSocket push layer)
+        // MUST use @TransactionalEventListener(phase = AFTER_COMMIT) to avoid reading uncommitted rows.
         eventPublisher.publishEvent(new ImMessageSentEvent(
                 bo.getConversationId(), m.getId(), conversationService.memberUserIds(bo.getConversationId())));
         return toVO(m);
@@ -92,10 +94,11 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
     @Override
     public List<ImMessageVO> history(Long conversationId, Long beforeId, int limit) {
         int size = Math.min(Math.max(limit, 1), 50);
+        String limitClause = "LIMIT " + size;
         LambdaQueryWrapper<ImMessage> w = new LambdaQueryWrapper<ImMessage>()
                 .eq(ImMessage::getConversationId, conversationId)
                 .orderByDesc(ImMessage::getId)
-                .last("LIMIT " + size);
+                .last(limitClause);
         if (beforeId != null && beforeId > 0) {
             w.lt(ImMessage::getId, beforeId);
         }
@@ -119,7 +122,7 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
             throw new BusinessException(SystemCodeEnum.SYSTEM_NO_VALID, "只能撤回自己发送的消息");
         }
         if ("recalled".equals(m.getStatus())) {
-            return toVO(m);
+            return toVO(m); // idempotent: already recalled, skip the window check
         }
         long ageMs = System.currentTimeMillis() - m.getCreateTime().getTime();
         if (ageMs > RECALL_WINDOW_MINUTES * 60_000L) {
@@ -134,6 +137,8 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
         m.setAttachmentMime(null);
         m.setUpdateTime(new Date());
         updateById(m);
+        // NOTE: published inside the transaction — any consumer (e.g. the WebSocket push layer)
+        // MUST use @TransactionalEventListener(phase = AFTER_COMMIT) to avoid reading uncommitted rows.
         eventPublisher.publishEvent(new ImMessageRecalledEvent(
                 m.getConversationId(), m.getId(), conversationService.memberUserIds(m.getConversationId())));
         return toVO(m);
@@ -149,6 +154,8 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
                 .last("LIMIT 1"), false);
         long latestId = latest == null ? 0L : latest.getId();
         bumpReadIfNewer(conversationId, userId, latestId);
+        // NOTE: published inside the transaction — any consumer (e.g. the WebSocket push layer)
+        // MUST use @TransactionalEventListener(phase = AFTER_COMMIT) to avoid reading uncommitted rows.
         eventPublisher.publishEvent(new ImConversationReadEvent(conversationId, userId));
     }
 
