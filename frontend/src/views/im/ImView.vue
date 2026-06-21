@@ -453,7 +453,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useImStore } from '@/stores/im'
 import { useUserStore } from '@/stores/user'
@@ -708,10 +708,12 @@ function isMentionToken(seg: string, msg: ImMessage | null): boolean {
 function buildMentionFields(text: string) {
   const ids: string[] = []
   let all = false
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   for (const [name, uid] of Object.entries(pendingMentions.value)) {
-    if (text.includes('@' + name)) ids.push(uid)
+    const re = new RegExp(`@${esc(name)}(?=\\s|$|[^\\w\\u4e00-\\u9fa5])`)
+    if (re.test(text)) ids.push(uid)
   }
-  if (draftMentionAll.value && text.includes('@所有人')) all = true
+  if (draftMentionAll.value && /@所有人(?=\s|$|[^\w一-龥])/.test(text)) all = true
   return { mentionedUserIds: ids, mentionAll: all }
 }
 
@@ -856,6 +858,8 @@ watch(myId, (v) => { im.myId = v }, { immediate: true })
 watch(
   () => im.activeConversationId,
   async (convId) => {
+    pendingMentions.value = {}
+    draftMentionAll.value = false
     if (!convId) { channelMembersCache.value = []; return }
     const conv = im.conversations.find((c) => c.id === convId)
     if (conv && isChannel(conv)) {
@@ -878,6 +882,8 @@ onMounted(async () => {
   if (peer) await im.openConversationWith(peer)
   document.addEventListener('click', onDocClick)
 })
+
+onUnmounted(() => { document.removeEventListener('click', onDocClick) })
 </script>
 
 <style scoped>

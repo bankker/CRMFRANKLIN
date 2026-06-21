@@ -77,13 +77,14 @@ export const useImStore = defineStore('im', () => {
 
   function maybeNotifyMention(msg: ImMessage) {
     const mentionsMe = msg.mentionAll === true || (msg.mentionedUserIds || []).includes(myId.value)
-    if (mentionsMe && msg.senderId !== myId.value) {
-      try {
-        if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification(`${msg.senderName || ''} 提及了你`, { body: msg.content || '' })
-        }
-      } catch { /* ignore */ }
-    }
+    if (!mentionsMe || msg.senderId === myId.value) return
+    const elsewhere = document.hidden || msg.conversationId !== activeConversationId.value
+    if (!elsewhere) return
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(`${msg.senderName || ''} 提及了你`, { body: msg.content || '' })
+      }
+    } catch { /* ignore */ }
   }
 
   function onPush(env: PushEnvelope) {
