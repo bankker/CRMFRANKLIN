@@ -43,6 +43,7 @@ import com.kakarote.ai_crm.mapper.ProjectMapper;
 import com.kakarote.ai_crm.mapper.ProjectTaskMapper;
 import com.kakarote.ai_crm.mapper.RelationMapper;
 import com.kakarote.ai_crm.service.*;
+import com.kakarote.ai_crm.utils.AiMediaUtil;
 import com.kakarote.ai_crm.utils.UserUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
@@ -1108,12 +1109,10 @@ public class ChatServiceImpl implements IChatService {
         for (ChatSendBO.AttachmentDTO att : attachments) {
             if (att.getMimeType() != null && att.getMimeType().startsWith("image/")) {
                 try {
-                    String imageUrl = fileStorageService.getUrl(att.getFilePath());
+                    // 直接内嵌图片字节（Spring AI 会 base64 编码后随请求发出）。
+                    // 不能传对象存储 URL：它可能是相对地址，且外部模型服务商无法访问内网 MinIO。
                     MimeType mimeType = MimeType.valueOf(att.getMimeType());
-                    Media media = Media.builder()
-                            .mimeType(mimeType)
-                            .data(URI.create(imageUrl).toURL())
-                            .build();
+                    Media media = AiMediaUtil.buildMedia(fileStorageService, att.getFilePath(), mimeType);
                     mediaList.add(media);
                     log.debug("添加图片媒体: {}", att.getFileName());
                 } catch (Exception e) {
