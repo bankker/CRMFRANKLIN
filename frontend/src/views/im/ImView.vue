@@ -137,7 +137,10 @@ async function startChat(userId: string) {
 // Presigned upload: POST /file/presigned-upload with JSON { fileName, contentType }
 // Response: { objectKey, accessUrl, ... }
 async function doUpload(opt: UploadRequestOptions) {
-  if (!im.activeConversationId) return
+  // Capture the target conversation up front: the user may switch chats during the
+  // (slow) upload, and we must not send the attachment to a different conversation.
+  const convId = im.activeConversationId
+  if (!convId) return
   const file = opt.file as File
   // Step 1: get presigned upload URL
   const presignedRes = await post<{ objectKey: string; accessUrl: string; uploadUrl: string; method: string }>(
@@ -153,7 +156,7 @@ async function doUpload(opt: UploadRequestOptions) {
   // Step 3: send message referencing the stored object key
   const isImage = file.type.startsWith('image/')
   await im.send({
-    conversationId: im.activeConversationId,
+    conversationId: convId,
     contentType: isImage ? 'image' : 'file',
     attachmentName: file.name,
     attachmentPath: presignedRes.objectKey,
