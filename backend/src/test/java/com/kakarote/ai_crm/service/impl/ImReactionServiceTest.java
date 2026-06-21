@@ -63,7 +63,7 @@ class ImReactionServiceTest {
 
         List<ImReactionVO> out = service.toggle(1L, 10L, "👍");
 
-        verify(reactionMapper).insert(any(ImMessageReaction.class));
+        verify(reactionMapper).insertIgnoreDuplicate(org.mockito.ArgumentMatchers.<ImMessageReaction>any());
         assertThat(out).hasSize(1);
         assertThat(out.get(0).getEmoji()).isEqualTo("👍");
         assertThat(out.get(0).getCount()).isEqualTo(1);

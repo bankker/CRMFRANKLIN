@@ -96,16 +96,11 @@ public class ImMessageServiceImpl extends ServiceImpl<ImMessageMapper, ImMessage
         conv.setUpdateTime(now);
         conversationMapper.updateById(conv);
 
-        // bump root reply count when this is a thread reply
+        // bump root reply count when this is a thread reply (atomic: avoids lost-update race)
         if (bo.getParentId() != null) {
-            ImMessage root = getById(bo.getParentId());
-            if (root != null) {
-                ImMessage rootUpdate = new ImMessage();
-                rootUpdate.setId(root.getId());
-                rootUpdate.setReplyCount((root.getReplyCount() == null ? 0 : root.getReplyCount()) + 1);
-                rootUpdate.setLastReplyTime(now);
-                updateById(rootUpdate);
-            }
+            update(new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<ImMessage>()
+                    .eq("id", bo.getParentId())
+                    .setSql("reply_count = COALESCE(reply_count, 0) + 1, last_reply_time = NOW()"));
         }
 
         // sender has implicitly read their own message

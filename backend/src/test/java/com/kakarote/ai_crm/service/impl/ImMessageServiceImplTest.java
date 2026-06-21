@@ -96,19 +96,20 @@ class ImMessageServiceImplTest {
 
     @Test
     void sendThreadReplyStoresParentAndBumpsRootReplyCount() {
-        // arrange: conversationService.assertMember no-op; save sets id; root exists with replyCount 2
-        ImMessage root = new ImMessage(); root.setId(10L); root.setConversationId(99L); root.setReplyCount(2);
-        when(messageMapper.selectById(10L)).thenReturn(root);
+        // arrange: conversationService.assertMember no-op; save sets id
         when(messageMapper.insert(org.mockito.ArgumentMatchers.<ImMessage>any())).thenAnswer(inv -> { ((ImMessage) inv.getArgument(0)).setId(11L); return 1; });
         when(conversationService.memberUserIds(99L)).thenReturn(java.util.List.of(1L));
+        // atomic update returns 1 (row matched)
+        when(messageMapper.update(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any())).thenReturn(1);
 
         ImSendMessageBO bo = new ImSendMessageBO();
         bo.setConversationId(99L); bo.setContent("re"); bo.setParentId(10L);
-        service.send(1L, bo);
+        var vo = service.send(1L, bo);
 
-        // root update carries replyCount=3
-        verify(messageMapper, atLeastOnce()).updateById(
-            org.mockito.ArgumentMatchers.<ImMessage>argThat(u -> Integer.valueOf(3).equals(u.getReplyCount())));
+        // (a) reply message was stored with parentId=10L
+        verify(messageMapper).insert(org.mockito.ArgumentMatchers.<ImMessage>argThat(m -> Long.valueOf(10L).equals(m.getParentId())));
+        // (b) atomic SQL update was invoked once (wrapper-based: baseMapper.update(null, wrapper))
+        verify(messageMapper).update(org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

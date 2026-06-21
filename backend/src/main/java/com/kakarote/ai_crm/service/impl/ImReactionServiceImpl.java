@@ -14,7 +14,6 @@ import com.kakarote.ai_crm.service.ImConversationService;
 import com.kakarote.ai_crm.service.ImReactionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,10 +31,20 @@ public class ImReactionServiceImpl extends ServiceImpl<ImMessageReactionMapper, 
     @Autowired
     private ApplicationEventPublisher eventPublisher;
 
+    private String canonicalEmoji(String e) {
+        if (e == null) return null;
+        String stripped = e.replace("️", "");
+        for (String allowed : ALLOWED_EMOJI) {
+            if (allowed.replace("️", "").equals(stripped)) return allowed;
+        }
+        return null;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public List<ImReactionVO> toggle(Long userId, Long messageId, String emoji) {
-        if (emoji == null || !ALLOWED_EMOJI.contains(emoji)) {
+        String canonical = canonicalEmoji(emoji);
+        if (canonical == null) {
             throw new BusinessException(SystemCodeEnum.SYSTEM_NO_VALID, "不支持的表情");
         }
         ImMessage msg = messageMapper.selectById(messageId);
@@ -47,21 +56,18 @@ public class ImReactionServiceImpl extends ServiceImpl<ImMessageReactionMapper, 
         ImMessageReaction existing = getOne(new LambdaQueryWrapper<ImMessageReaction>()
                 .eq(ImMessageReaction::getMessageId, messageId)
                 .eq(ImMessageReaction::getUserId, userId)
-                .eq(ImMessageReaction::getEmoji, emoji), false);
+                .eq(ImMessageReaction::getEmoji, canonical), false);
         if (existing != null) {
             removeById(existing.getId());
         } else {
             ImMessageReaction r = new ImMessageReaction();
+            r.setId(com.baomidou.mybatisplus.core.toolkit.IdWorker.getId());
             r.setMessageId(messageId);
             r.setConversationId(msg.getConversationId());
             r.setUserId(userId);
-            r.setEmoji(emoji);
+            r.setEmoji(canonical);
             r.setCreateTime(new Date());
-            try {
-                save(r);
-            } catch (DuplicateKeyException ignored) {
-                // concurrent add; unique constraint makes it idempotent
-            }
+            baseMapper.insertIgnoreDuplicate(r);
         }
         // notify members (each gets their own `mine`) after commit
         eventPublisher.publishEvent(new ImReactionChangedEvent(
