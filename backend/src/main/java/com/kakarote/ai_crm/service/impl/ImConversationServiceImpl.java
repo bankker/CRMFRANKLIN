@@ -258,7 +258,13 @@ public class ImConversationServiceImpl extends ServiceImpl<ImConversationMapper,
         }
     }
 
-    /** Add a membership row if the user is not already a member (idempotent). */
+    /**
+     * Add a membership row if the user is not already a member.
+     * Idempotent: the {@code selectCount} check is a fast-path optimisation; the
+     * unique constraint on {@code (conversation_id, user_id)} in
+     * {@code crm_im_conversation_member} is the authoritative guard that makes this
+     * method safe under concurrent invocations or duplicate entries within a batch.
+     */
     private void addMemberRow(Long conversationId, Long userId) {
         Long existing = memberMapper.selectCount(new LambdaQueryWrapper<ImConversationMember>()
                 .eq(ImConversationMember::getConversationId, conversationId)
@@ -271,7 +277,11 @@ public class ImConversationServiceImpl extends ServiceImpl<ImConversationMapper,
         Date now = new Date();
         m.setCreateTime(now);
         m.setUpdateTime(now);
-        memberMapper.insert(m);
+        try {
+            memberMapper.insert(m);
+        } catch (DuplicateKeyException ignored) {
+            // Already a member (concurrent add); the unique constraint guarantees idempotency.
+        }
     }
 
     /** Build a lightweight VO for a channel (no peer fields). */
