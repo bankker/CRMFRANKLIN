@@ -48,8 +48,8 @@ public class EmployeeTools {
     @Autowired
     private PendingEmployeeImportStore pendingEmployeeImportStore;
 
-    @Tool(description = "预览批量导入的员工名单。当用户上传了包含多名员工信息的文件（表格、文档、图片等）并希望批量添加到通讯录时调用。"
-            + "参数 employeesJson 是从文件中识别出的员工 JSON 数组字符串，每个元素字段："
+    @Tool(description = "为通讯录新增/批量导入员工生成预览。这是预览待导入员工的唯一方式：当用户以任意形式提供员工名单（上传文件、粘贴文本，或直接口述一个或多个员工）并想加入通讯录时，都必须调用本工具，禁止自己整理或直接输出名单当作预览。"
+            + "参数 employeesJson 是识别出的员工 JSON 数组字符串，每个元素字段："
             + "realname(姓名,必填)、username(登录用户名,必填)、password(可选,留空默认123456)、"
             + "post(职位,可选)、deptName(部门名称,可选)、mobile(手机,可选)、email(邮箱,可选)、"
             + "employeeStatus(员工状态:在职/离职/停用,可选,默认在职)。"
