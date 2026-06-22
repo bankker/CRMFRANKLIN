@@ -94,6 +94,7 @@ public class SecurityConfig {
                                 "/oauth2/userinfo",
                                 "/oauth2/jwks",
                                 "/oauth2/minio-sso",
+                                "/plugin/gateway/**",
                                 "/ws",
                                 "/ws/**"
                         ).permitAll()
